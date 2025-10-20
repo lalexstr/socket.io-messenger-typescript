@@ -1,0 +1,140 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum Theme {
+  LIGHT
+  DARK
+  CUSTOM
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  username          String    @unique
+  password          String
+  role              UserRole  @default(USER)
+  
+  // Статус
+  isOnline          Boolean   @default(false)
+  lastSeen          DateTime  @default(now())
+  
+  // Темы и приватность
+  theme             Theme     @default(LIGHT)
+  customTheme       String?
+  hideOnlineStatus  Boolean   @default(false)
+  hideLastSeen      Boolean   @default(false)
+  
+  // Бан
+  isBanned          Boolean   @default(false)
+  bannedUntil       DateTime?
+  banReason         String?
+  
+  // Связи
+  sentMessages      Message[]      @relation("SentMessages")
+  receivedMessages  Message[]      @relation("ReceivedMessages")
+  auditLogs         AuditLog[]
+  createdGroups     Group[]        @relation("CreatedGroups")
+  groupMembers      GroupMember[]
+  groupMessages     GroupMessage[]
+  
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model Message {
+  id          String    @id @default(uuid())
+  content     String
+  mediaUrl    String?
+  mediaType   String?
+  
+  senderId    String
+  sender      User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  
+  receiverId  String
+  receiver    User      @relation("ReceivedMessages", fields: [receiverId], references: [id], onDelete: Cascade)
+  
+  isEdited    Boolean   @default(false)
+  editedAt    DateTime?
+  editCount   Int       @default(0)
+  
+  isRead      Boolean   @default(false)
+  readAt      DateTime?
+  
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@index([senderId, receiverId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action      String
+  details     String?
+  ipAddress   String?
+  isDangerous Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  
+  @@index([userId])
+  @@index([isDangerous])
+  @@index([createdAt])
+}
+
+model Group {
+  id          String        @id @default(uuid())
+  name        String
+  inviteCode  String        @unique
+  creatorId   String
+  creator     User          @relation("CreatedGroups", fields: [creatorId], references: [id], onDelete: Cascade)
+  members     GroupMember[]
+  messages    GroupMessage[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  @@index([inviteCode])
+}
+
+model GroupMember {
+  id        String   @id @default(uuid())
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isAdmin   Boolean  @default(false)
+  joinedAt  DateTime @default(now())
+  
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model GroupMessage {
+  id        String   @id @default(uuid())
+  content   String
+  mediaUrl  String?
+  mediaType String?
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  isEdited  Boolean  @default(false)
+  editedAt  DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([groupId])
+  @@index([senderId])
+}
+
